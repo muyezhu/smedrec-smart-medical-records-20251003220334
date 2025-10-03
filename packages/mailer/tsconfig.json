@@ -9,7 +9,7 @@
 		// moduleResolution: "bundler" should still work fine for tsc producing .js files
 		// that Node.js (or another bundler) will consume.
 	},
-	"include": ["src/**/*"], // Ensure we only compile files from src
+	"include": ["src/**/*", "env.d.ts"], // Ensure we only compile files from src
 	"exclude": [
 		"node_modules",
 		"dist",

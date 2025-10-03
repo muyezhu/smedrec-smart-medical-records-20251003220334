@@ -18,7 +18,9 @@
 	},
 	"dependencies": {
 		"@repo/hono-helpers": "workspace:*",
+		"@sendgrid/mail": "^8.1.6",
 		"nodemailer": "7.0.3",
+		"resend": "^6.1.2",
 		"worker-mailer": "1.1.4"
 	},
 	"devDependencies": {

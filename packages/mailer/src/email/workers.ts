@@ -1,8 +1,9 @@
 import { WorkerMailer } from 'worker-mailer'
 
+import type { Mailer } from '../types.js'
 import type { Email, WorkerMailerOptions } from 'worker-mailer'
 
-export class WorkersMailer {
+export class WorkersMailer implements Mailer {
 	private smtpConnectionOptions: WorkerMailerOptions
 
 	/**

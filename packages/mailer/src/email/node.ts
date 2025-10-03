@@ -1,9 +1,10 @@
 import nodemailer from 'nodemailer'
 
+import type { Mailer } from '../types.js'
 import type { SendMailOptions } from 'nodemailer'
 import type SMTPTransport from 'nodemailer/lib/smtp-transport'
 
-export class NodeMailer {
+export class NodeMailer implements Mailer {
 	private smtpConnectionOptions: SMTPTransport.Options
 
 	/**
