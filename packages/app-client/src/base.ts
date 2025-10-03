@@ -1,11 +1,57 @@
 import type { ClientOptions, RequestOptions } from './types'
 
-export class BaseResource {
-	readonly options: ClientOptions
+const DEFAULT_HEADERS: Record<string, string> = {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+}
 
-	constructor(options: ClientOptions) {
-		this.options = options
-	}
+export class BaseResource {
+        readonly options: ClientOptions
+        private readonly baseUrl: URL
+
+        constructor(options: ClientOptions) {
+                if (!options.baseUrl) {
+                        throw new Error('A baseUrl option must be provided to AppClient.')
+                }
+
+                this.baseUrl = new URL(options.baseUrl)
+
+                if (
+                        this.baseUrl.protocol !== 'https:' &&
+                        !BaseResource.isLocalhostHostname(this.baseUrl.hostname)
+                ) {
+                        throw new Error(
+                                `Insecure protocol detected for baseUrl: ${options.baseUrl}. ` +
+                                        'Use HTTPS in production or a localhost-style hostname for development.'
+                        )
+                }
+
+                this.options = {
+                        ...options,
+                        headers: {
+                                ...DEFAULT_HEADERS,
+                                ...options.headers,
+                        },
+                }
+        }
+
+        private static isLocalhostHostname(hostname: string): boolean {
+                return (
+                        hostname === 'localhost' ||
+                        hostname === '127.0.0.1' ||
+                        hostname === '0.0.0.0' ||
+                        hostname === '[::1]' ||
+                        hostname.endsWith('.local')
+                )
+        }
+
+        private assertSameOrigin(url: URL): void {
+                if (url.origin !== this.baseUrl.origin) {
+                        throw new Error(
+                                `Cross-origin request blocked. Expected origin ${this.baseUrl.origin} but received ${url.origin}.`
+                        )
+                }
+        }
 
 	/**
 	 * Makes an HTTP request to the API with retries and exponential backoff
@@ -15,35 +61,37 @@ export class BaseResource {
 	 */
 	public async request<T>(path: string, options: RequestOptions = {}): Promise<T> {
 		let lastError: Error | null = null
-		const {
-			baseUrl,
-			retries = 3,
-			backoffMs = 100,
-			maxBackoffMs = 1000,
-			headers = {
-				Accept: 'application/json',
-				'Content-Type': 'application/json',
-			},
-		} = this.options
+                const { retries = 3, backoffMs = 100, maxBackoffMs = 1000 } = this.options
 
-		let delay = backoffMs
+                let delay = backoffMs
 
-		for (let attempt = 0; attempt <= retries; attempt++) {
-			try {
-				const response = await fetch(`${baseUrl.replace(/\/$/, '')}${path}`, {
-					...options,
-					headers: {
-						...headers,
-						...options.headers,
-					},
-					body:
-						options.body instanceof FormData
-							? options.body
-							: options.body
-								? JSON.stringify(options.body)
-								: undefined,
-					credentials: 'include',
-				})
+                for (let attempt = 0; attempt <= retries; attempt++) {
+                        try {
+                                const resolvedUrl = new URL(path, this.baseUrl)
+                                this.assertSameOrigin(resolvedUrl)
+
+                                const mergedHeaders: Record<string, string> = {
+                                        ...(this.options.headers ?? DEFAULT_HEADERS),
+                                        ...options.headers,
+                                }
+
+                                const body =
+                                        options.body instanceof FormData
+                                                ? options.body
+                                                : options.body !== undefined
+                                                  ? JSON.stringify(options.body)
+                                                  : undefined
+
+                                if (body instanceof FormData) {
+                                        delete mergedHeaders['Content-Type']
+                                }
+
+                                const response = await fetch(resolvedUrl.toString(), {
+                                        ...options,
+                                        headers: mergedHeaders,
+                                        body,
+                                        credentials: options.credentials ?? 'include',
+                                })
 
 				if (!response.ok) {
 					const errorBody = await response.text()
