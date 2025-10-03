@@ -12,12 +12,17 @@
 	"scripts": {
 		"build": "tsup src/index.ts --format cjs,esm --dts",
 		"check:lint": "run-eslint",
-		"check:types": "run-tsc"
+		"check:types": "run-tsc",
+		"test": "vitest",
+		"test:coverage": "vitest run --coverage"
 	},
 	"dependencies": {},
 	"devDependencies": {
 		"@repo/eslint-config": "workspace:*",
 		"@repo/typescript-config": "workspace:*",
+		"@types/node": "22.12.0",
+		"@vitest/coverage-v8": "3.2.4",
+		"msw": "2.8.3",
 		"tsup": "8.5.0",
 		"typescript": "5.8.3",
 		"vitest": "3.2.4"
