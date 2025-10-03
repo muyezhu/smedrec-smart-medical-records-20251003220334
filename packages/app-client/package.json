@@ -12,12 +12,13 @@
 	"scripts": {
 		"build": "tsup src/index.ts --format cjs,esm --dts",
 		"check:lint": "run-eslint",
-		"check:types": "run-tsc"
+		"check:types": "run-tsc",
+		"test": "vitest run"
 	},
-	"dependencies": {},
 	"devDependencies": {
 		"@repo/eslint-config": "workspace:*",
 		"@repo/typescript-config": "workspace:*",
+		"jsdom": "^27.0.0",
 		"tsup": "8.5.0",
 		"typescript": "5.8.3",
 		"vitest": "3.2.4"

@@ -9,6 +9,8 @@ export interface ClientOptions {
 	maxBackoffMs?: number
 	/** Custom headers to include with requests */
 	headers?: Record<string, string>
+	/** CSRF token to be included in mutating requests */
+	csrfToken?: string | (() => string)
 	/** Abort signal for request */
 }
 

@@ -8,10 +8,10 @@ export class BaseResource {
 	}
 
 	/**
-	 * Makes an HTTP request to the API with retries and exponential backoff
-	 * @param path - The API endpoint path
-	 * @param options - Optional request configuration
-	 * @returns Promise containing the response data
+	 * Makes an HTTP request to the API with retries and exponential backoff.
+	 * @param path - The API endpoint path.
+	 * @param options - Optional request configuration.
+	 * @returns Promise containing the response data.
 	 */
 	public async request<T>(path: string, options: RequestOptions = {}): Promise<T> {
 		let lastError: Error | null = null
@@ -20,11 +20,25 @@ export class BaseResource {
 			retries = 3,
 			backoffMs = 100,
 			maxBackoffMs = 1000,
-			headers = {
+			headers: defaultHeaders = {
 				Accept: 'application/json',
 				'Content-Type': 'application/json',
 			},
+			csrfToken,
 		} = this.options
+
+		const requestHeaders: Record<string, string> = {
+			...defaultHeaders,
+			...options.headers,
+		}
+
+		// Add CSRF token to non-GET requests
+		if (options.method && options.method.toUpperCase() !== 'GET' && csrfToken) {
+			const token = typeof csrfToken === 'function' ? csrfToken() : csrfToken
+			if (token) {
+				requestHeaders['X-CSRF-Token'] = token
+			}
+		}
 
 		let delay = backoffMs
 
@@ -32,10 +46,7 @@ export class BaseResource {
 			try {
 				const response = await fetch(`${baseUrl.replace(/\/$/, '')}${path}`, {
 					...options,
-					headers: {
-						...headers,
-						...options.headers,
-					},
+					headers: requestHeaders,
 					body:
 						options.body instanceof FormData
 							? options.body
@@ -48,12 +59,16 @@ export class BaseResource {
 				if (!response.ok) {
 					const errorBody = await response.text()
 					let errorMessage = `HTTP error! status: ${response.status}`
-					try {
-						const errorJson = JSON.parse(errorBody)
-						errorMessage += ` - ${JSON.stringify(errorJson)}`
-					} catch {
-						if (errorBody) {
-							errorMessage += ` - ${errorBody}`
+
+					// Avoid leaking server error details in production
+					if (process.env.NODE_ENV !== 'production') {
+						try {
+							const errorJson = JSON.parse(errorBody)
+							errorMessage += ` - ${JSON.stringify(errorJson)}`
+						} catch {
+							if (errorBody) {
+								errorMessage += ` - ${errorBody}`
+							}
 						}
 					}
 					throw new Error(errorMessage)
