@@ -3,32 +3,71 @@ import nodemailer from 'nodemailer'
 import type { SendMailOptions } from 'nodemailer'
 import type SMTPTransport from 'nodemailer/lib/smtp-transport'
 
-export class NodeMailer {
-	private smtpConnectionOptions: SMTPTransport.Options
+import { formatAddress, formatAddressList } from './utils.js'
+import type { MailAttachment, MailMessage, Mailer } from './types.js'
 
-	/**
-	 * Constructs an NodeMailer instance.
-	 * @param smtpConnectionOptions Options for SMTP connection.
-	 */
-	constructor(smtpConnectionOptions: SMTPTransport.Options) {
-		this.smtpConnectionOptions = smtpConnectionOptions
+const getBuffer = (): typeof import('node:buffer').Buffer | undefined => {
+        return (globalThis as unknown as { Buffer?: typeof import('node:buffer').Buffer }).Buffer
+}
 
-		if (!smtpConnectionOptions) {
-			throw new Error(
-				'WorkersMailer Service: Node Mailer Options not provided and could not be found in environment variables.'
-			)
-		}
-	}
+const toNodemailerAttachment = (attachment: MailAttachment): NonNullable<SendMailOptions['attachments']>[number] => {
+        if (typeof attachment.content === 'string') {
+                return {
+                        filename: attachment.filename,
+                        content: attachment.content,
+                        contentType: attachment.mimeType,
+                        encoding: attachment.encoding,
+                }
+        }
 
-	/**
-	 * Send an email message.
-	 * @param msg .
-	 * */
-	async send(msg: SendMailOptions): Promise<void> {
-		const mailer = nodemailer.createTransport(this.smtpConnectionOptions)
+        const BufferCtor = getBuffer()
 
-		await mailer.sendMail(msg)
+        if (!BufferCtor) {
+                throw new Error('Binary attachments require Buffer support in the current runtime.')
+        }
 
-		void mailer.close()
-	}
+        const buffer =
+                attachment.content instanceof Uint8Array
+                        ? BufferCtor.from(attachment.content)
+                        : BufferCtor.from(attachment.content)
+
+        return {
+                filename: attachment.filename,
+                content: buffer,
+                contentType: attachment.mimeType,
+        }
+}
+
+const toSendMailOptions = (message: MailMessage): SendMailOptions => {
+        return {
+                from: formatAddress(message.from),
+                to: formatAddressList(message.to),
+                subject: message.subject,
+                text: message.text,
+                html: message.html,
+                cc: formatAddressList(message.cc),
+                bcc: formatAddressList(message.bcc),
+                replyTo: formatAddressList(message.replyTo),
+                headers: message.headers,
+                attachments: message.attachments?.map(toNodemailerAttachment),
+        }
+}
+
+export class NodeMailer implements Mailer {
+        constructor(private readonly smtpConnectionOptions: SMTPTransport.Options) {
+                if (!smtpConnectionOptions) {
+                        throw new Error('NodeMailer: SMTP connection options must be provided.')
+                }
+        }
+
+        async send(message: MailMessage): Promise<void> {
+                const transport = nodemailer.createTransport(this.smtpConnectionOptions)
+                const mailOptions = toSendMailOptions(message)
+
+                await transport.sendMail(mailOptions)
+
+                if ('close' in transport && typeof transport.close === 'function') {
+                        transport.close()
+                }
+        }
 }

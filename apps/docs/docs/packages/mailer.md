@@ -1,0 +1,179 @@
+# Mailer Package (`@repo/mailer`)
+
+The `@repo/mailer` package standardises how applications in the monorepo send transactional email. It provides a thin, runtime-a
+gnostic abstraction over several transport options so that services can choose the provider that best suits their environment.
+
+## Why this package exists
+
+- **Cloud portability** – Node.js services use `nodemailer`, while Cloudflare Workers require the lightweight `worker-mailer`. B
+oth are exposed through the same `send` interface.
+- **Provider flexibility** – Managed providers such as Resend and SendGrid are supported out of the box, making it easy to switch
+ between SMTP and API-based delivery.
+- **Explicit configuration** – No environment variables are read internally. Every mailer instance receives its configuration at
+ creation time, so dependencies are explicit and easy to test.
+
+## Installation
+
+```bash
+pnpm add '@repo/mailer@workspace:*'
+```
+
+## Key Exports
+
+- `MailMessage` – Provider-agnostic shape describing an email.
+- `NodeMailer`, `WorkersMailer`, `ResendMailer`, `SendGridMailer` – Provider-specific classes exposing `send(message)`.
+- `createMailer(config)` – Factory helper that instantiates the correct mailer based on the supplied `type`.
+
+## Usage Patterns
+
+### 1. Node.js applications and background workers
+
+```ts
+import { NodeMailer } from '@repo/mailer'
+
+const mailer = new NodeMailer({
+  host: env.SMTP_HOST,
+  port: Number(env.SMTP_PORT),
+  auth: {
+    user: env.SMTP_USER,
+    pass: env.SMTP_PASS,
+  },
+})
+
+await mailer.send({
+  from: 'notifications@example.com',
+  to: 'patient@example.com',
+  subject: 'Appointment confirmation',
+  html: renderTemplate(),
+})
+```
+
+### 2. Cloudflare Workers
+
+```ts
+import { WorkersMailer } from '@repo/mailer'
+
+const mailer = new WorkersMailer({
+  host: env.SMTP_HOST,
+  port: Number(env.SMTP_PORT),
+  secure: true,
+  credentials: {
+    username: env.SMTP_USERNAME,
+    password: env.SMTP_PASSWORD,
+  },
+})
+
+await mailer.send({
+  from: { name: 'Smart Medical Records', email: 'no-reply@example.com' },
+  to: [{ email: user.email, name: user.fullName }],
+  subject: 'Weekly care summary',
+  text: renderPlainText(),
+  html: renderHtml(),
+})
+```
+
+### 3. Resend
+
+```ts
+import { ResendMailer } from '@repo/mailer'
+
+const mailer = new ResendMailer({ apiKey: env.RESEND_API_KEY })
+
+await mailer.send({
+  from: 'Smart Medical Records <no-reply@example.com>',
+  to: user.email,
+  subject: 'Verify your email',
+  html: renderVerificationEmail(),
+})
+```
+
+### 4. SendGrid
+
+```ts
+import { SendGridMailer } from '@repo/mailer'
+
+const mailer = new SendGridMailer({ apiKey: env.SENDGRID_API_KEY })
+
+await mailer.send({
+  from: 'Smart Medical Records <billing@example.com>',
+  to: user.email,
+  subject: 'Invoice available',
+  text: 'Please find the attached invoice.',
+  attachments: [
+    {
+      filename: 'invoice.pdf',
+      content: invoicePdfBuffer,
+      mimeType: 'application/pdf',
+    },
+  ],
+})
+```
+
+### 5. Using the factory helper
+
+```ts
+import { createMailer } from '@repo/mailer'
+
+const mailer = createMailer({
+  type: 'node',
+  options: {
+    host: env.SMTP_HOST,
+    port: Number(env.SMTP_PORT),
+  },
+})
+```
+
+The returned instance implements the same `send` API as the provider-specific classes.
+
+## Message Shape
+
+`MailMessage` uses the following structure:
+
+```ts
+interface MailMessage {
+  from: string | { name?: string; email: string }
+  to: string | string[] | { name?: string; email: string } | { name?: string; email: string }[]
+  subject: string
+  text?: string
+  html?: string
+  cc?: ...
+  bcc?: ...
+  replyTo?: ...
+  attachments?: Array<{
+    filename: string
+    content: string | Uint8Array | ArrayBuffer
+    mimeType?: string
+    encoding?: 'base64'
+  }>
+}
+```
+
+Only `from`, `to`, and `subject` are mandatory; at least one of `text` or `html` must be supplied for most providers. Attachments
+ automatically convert binary content to Base64 for providers that need it. When passing an already Base64-encoded string set `en
+coding: 'base64'` to avoid double encoding.
+
+## Error Handling
+
+Each mailer throws descriptive errors for two scenarios:
+
+1. Missing or invalid configuration at construction time.
+2. Provider failures while sending a message (e.g., API error responses).
+
+Wrap calls to `await mailer.send(...)` in retry logic that fits the consuming application. For example, queue retries for tempora
+ry SMTP outages or log and alert on persistent API failures.
+
+## Testing Tips
+
+- Inject fake implementations of the `Mailer` interface in unit tests to avoid hitting external services.
+- For integration tests against SMTP, consider using tools such as [MailHog](https://github.com/mailhog/MailHog) or [Mailpit](ht
+tps://github.com/axllent/mailpit).
+- When stubbing Resend or SendGrid clients, verify that the expected payload (recipients, content, attachments) is generated by 
+the package before returning a mocked success response.
+
+## Future Extensions
+
+The abstraction was designed to make adding new providers straightforward. To add another service:
+
+1. Implement a new class that conforms to the `Mailer` interface.
+2. Update the `MailerConfig` union type and the `createMailer` factory.
+3. Document the configuration requirements in this page so downstream teams know how to adopt it.

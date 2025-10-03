@@ -16,11 +16,12 @@
 		"check:types": "run-tsc",
 		"test": "run-vitest"
 	},
-	"dependencies": {
-		"@repo/hono-helpers": "workspace:*",
-		"nodemailer": "7.0.3",
-		"worker-mailer": "1.1.4"
-	},
+        "dependencies": {
+                "@sendgrid/mail": "8.1.6",
+                "nodemailer": "7.0.3",
+                "resend": "6.1.2",
+                "worker-mailer": "1.1.4"
+        },
 	"devDependencies": {
 		"@cloudflare/vitest-pool-workers": "0.8.46",
 		"@cloudflare/workers-types": "4.20250620.0",
