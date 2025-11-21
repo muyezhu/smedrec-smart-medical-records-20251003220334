@@ -32,6 +32,7 @@
 		"@repo/tools": "workspace:*",
 		"@repo/typescript-config": "workspace:*",
 		"@types/node": "24.0.10",
+		"ioredis-mock": "^8.13.0",
 		"tsup": "8.5.0",
 		"typescript": "5.5.4",
 		"vitest": "3.2.4"
